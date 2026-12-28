@@ -17,7 +17,7 @@ export class Plan {
   // A pillar in its shaft. k: mark it starts at, sink: marks it can sink, h: its height
   pillar(x, { k = 0, sink = 5, h = 5 * sink + 3, from = TOP - 4, dir, turn, glass, hang, drop = 0, win, top, spare = 7, land } = {}) {
     const y = 10 + MARK * k, id = this.pillars.length, base = y + h, floor = base + (hang ? 1 + drop * MARK : sink * MARK + spare);
-    this.pillars.push({ x, y, w: PW, h, hang, win: win && MARK * win - 3.1, min: hang ? undefined : -99, max: hang && drop ? y + drop * MARK : land ? y + sink * MARK : floor - h - .5, mass: hang ? 45 : 90 });
+    this.pillars.push({ x, y, w: PW, h, hang, floor, win: win && MARK * win - 3.1, min: hang ? undefined : -99, max: hang && drop ? y + drop * MARK : land ? y + sink * MARK : floor - h - .5, mass: hang ? 45 : 90 });
     this.carve(rect(x - SW / 2, top ?? from, x + SW / 2, floor));
     this.shafts.push({ x, k, sink, y0: y - 3.1, hang, drop });
     if (!hang) this.sand.push(rect(x - SW / 2, base + .3, x + SW / 2, floor));

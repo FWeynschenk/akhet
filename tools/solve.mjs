@@ -16,7 +16,7 @@ if (!isMainThread) {
     s.events = [];
     if (a) act(s, a);
     const slow = settle(s);
-    parentPort.postMessage({ id, won: s.won, slow, grains: s.n, tops: s.bodies.map(b => ((b.y - b.y0) / 5).toFixed(1)).join('/'), snap: s.save(), st: [s.seals.map(q => +q.on).join('') + s.ropes.filter(q => q.dry).map(q => +q.on).join(''), s.mirrors.map(m => m.dir > 0 ? 'a' : 'b').join(''), s.bodies.map(b => +((b.y - b.y0) / 5).toFixed(1))] });
+    parentPort.postMessage({ id, won: s.won, slow, grains: s.n, tops: s.bodies.map(b => ((b.y - b.y0) / 5).toFixed(1)).join('/'), snap: s.save(), st: s.place() });
   });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const file = new URL('.cache.json', import.meta.url), hash = n => createHash('md5').update(readFileSync(new URL('../src/sim.js', import.meta.url)) + JSON.stringify(LEVELS[n]())).digest('hex');
@@ -33,8 +33,8 @@ if (!isMainThread) {
     if (cache[h]) return cache[h];
     const q = quick(lv, { limit: 3000 }), big = q.states > 70; let strange = 0;
     const first = await ask(n), root = { path: '', next: [], st: first.st, q: q.root }, list = [root], wins = [];
-    // the same seals, the same mirrors and pillars within a hand's breadth: the same position
-    const same = st => list.find(c => c.st[0] === st[0] && c.st[1] === st[1] && c.st[2].every((y, i) => Math.abs(y - st[2][i]) < .35));
+    // the same seals, the same mirrors, pillars within a hand's breadth and as much sand in every room: the same position
+    const same = st => list.find(c => c.st[0] === st[0] && c.st[1] === st[1] && c.st[2].every((y, i) => Math.abs(y - st[2][i]) < (i < lv.pillars.length ? .35 : .55)));
     let slow = 0, edge = [[root, first.snap]];
     if (first.won) return { bad: 'won at start' };
     while (edge.length) {
@@ -70,7 +70,7 @@ if (!isMainThread) {
   const todo = process.argv.length > 2 ? process.argv.slice(2).map(x => x - 1) : LEVELS.map((_, i) => i), t0 = Date.now();
   await Promise.all(todo.map(async n => { const o = await solve(n); writeFileSync(file, JSON.stringify(cache)); console.log(n + 1, JSON.stringify({ ...o, table: undefined })); if (!o.best) process.exitCode = 1; }));
   writeFileSync(file, JSON.stringify(cache));
-  if (todo.length === LEVELS.length) writeFileSync(new URL('../src/answers.js', import.meta.url), '// Written by tools/solve.mjs: every position of every tomb, [seals and dry ropes, mirrors, marks sunk, next move or 0 when lost]. What is not here is lost.\nexport const ANSWERS = [\n' + LEVELS.map((_, n) => JSON.stringify(cache[hash(n)].table)).join(',\n') + '\n];\n');
+  if (todo.length === LEVELS.length) writeFileSync(new URL('../src/answers.js', import.meta.url), '// Written by tools/solve.mjs: every position of every tomb, [seals and dry ropes, mirrors, marks sunk and marks of sand in each room, next move or 0 when lost]. What is not here is lost.\nexport const ANSWERS = [\n' + LEVELS.map((_, n) => JSON.stringify(cache[hash(n)].table)).join(',\n') + '\n];\n');
   console.log(((Date.now() - t0) / 1000).toFixed(1) + ' s');
   pool.forEach(w => w.terminate());
 }

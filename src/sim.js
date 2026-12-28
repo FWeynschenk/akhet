@@ -77,7 +77,7 @@ export class Sim {
     this.seals = lv.seals.map((s, i) => ({ id: i, wax: false, ...s, on: true, heat: 0 }));
     this.bodies = lv.pillars.map((p, i) => ({
       id: i, x: p.x, y: p.y, w: p.w, h: p.h, py: p.y, vy: 0, im: 1 / (p.mass || 90), hang: !!p.hang,
-      min: p.min ?? -1e3, max: p.max ?? 1e3, y0: p.y, win: p.win,
+      min: p.min ?? -1e3, max: p.max ?? 1e3, y0: p.y, win: p.win, floor: p.floor ?? H,
     }));
     this.ropes = (lv.ropes || []).map(([a, b, dry], id) => ({ id, a, b, dry: !!dry, on: true, heat: 0, sum: lv.pillars[a].y + lv.pillars[b].y }));
     this.mirrors = lv.mirrors.map((m, i) => ({ id: i, len: 3.45, ...m, dir: m.dir, a: m.dir }));   // dir +1: "/", -1: "\"
@@ -381,6 +381,17 @@ export class Sim {
       n, x: this.x.slice(0, n), y: this.y.slice(0, n), vx: this.vx.slice(0, n), vy: this.vy.slice(0, n), tag: this.tag.slice(0, n), r: this.r.slice(0, n), shake: this.shake, age: this.age,
       b: this.bodies.map(b => [b.y, b.vy]), s: this.seals.map(s => [s.on, s.heat]), m: this.mirrors.map(m => m.dir), q: this.ropes.map(q => [q.on, q.heat]), still: this.still, rest: this.rest,
     };
+  }
+
+  // Where the tomb stands, to tell positions apart: [seals and dry ropes, mirrors, marks each pillar sank and marks of sand near each room]
+  place() {
+    const { x, y, n, bodies: B } = this, rooms = this.lv.rooms || [], held = rooms.map(() => 0), one = B[0].w * MARK / .8;
+    for (let i = 0; i < n; i++) {
+      if (B.some(b => Math.abs(x[i] - b.x) < b.w / 2 && y[i] > b.y && y[i] < b.floor)) continue;
+      let k = 0, best = 1e9; rooms.forEach((r, j) => { const d = (x[i] - r.at[0]) ** 2 + (y[i] - r.at[1]) ** 2; if (d < best) { best = d; k = j; } });
+      held[k]++;
+    }
+    return [this.seals.map(s => +s.on).join('') + this.ropes.filter(q => q.dry).map(q => +q.on).join(''), this.mirrors.map(m => m.dir > 0 ? 'a' : 'b').join(''), [...B.map(b => (b.y - b.y0) / MARK), ...held.map(h => h / one)].map(v => +v.toFixed(1))];
   }
 
   load(o) {

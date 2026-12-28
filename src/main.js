@@ -62,11 +62,10 @@ function undo(all) {
 function hint() {
   audio.wake();
   if (sim.won || back) return;
-  const seals = sim.seals.map(s => +s.on).join('') + sim.ropes.filter(q => q.dry).map(q => +q.on).join(''), dirs = sim.mirrors.map(m => m.dir > 0 ? 'a' : 'b').join(''), ys = sim.bodies.map(b => (b.y - b.y0) / MARK);
   if (!sim.still) return say('Let the sand settle first.', 2000);
-  let best = null, bd = 1e9;
+  const [seals, dirs, ys] = sim.place(); let best = null, bd = 1e9;
   for (const [s, d, y, move] of ANSWERS[at] || []) if (s === seals && d === dirs) { const e = y.reduce((t, v, i) => t + Math.abs(v - ys[i]), 0); if (e < bd) { bd = e; best = move; } }
-  if (best && bd < 1.2) { const o = best[0] === 'm' ? sim.mirrors[+best.slice(1)] : sim.seals[+best]; hinted = o.b; say(best[0] === 'm' ? 'Turn this mirror.' : 'Break this seal.'); }
+  if (best && bd < 2) { const o = best[0] === 'm' ? sim.mirrors[+best.slice(1)] : sim.seals[+best]; hinted = o.b; say(best[0] === 'm' ? 'Turn this mirror.' : 'Break this seal.'); }
   else if (past.length) { $('undo').classList.add('call'); say('The light can no longer get there. Rewind a move.'); }
 }
 
