@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Akhet - free sand physics puzzle game</title>
+<meta name="claude:search" content="Akhet is a desert puzzle game with real sand physics. The player breaks clay seals so sand drains out from under carved stone pillars, which sink and carry bronze mirrors down until sunlight reaches a stone falcon in the dark. Twelve tombs shown as cut-open sandstone, with wax that melts in the light, ropes, turning mirrors, rewind and hints. A physics puzzler and light-beam logic game in an Ancient Egyptian setting.">
+<meta name="description" content="Let the sand out and the stone comes down. Twelve physics puzzles about sand, mirrors and sunlight. Free in the browser, on phone and desktop.">
+<link rel="canonical" href="https://flwe.nl/akhet/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flwe.nl">
+<meta property="og:title" content="Akhet - free sand physics puzzle game">
+<meta property="og:description" content="Let the sand out and the stone comes down. Twelve physics puzzles about sand, mirrors and sunlight. Free in the browser, on phone and desktop.">
+<meta property="og:url" content="https://flwe.nl/akhet/">
+<meta property="og:image" content="https://flwe.nl/akhet/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":["VideoGame","WebApplication"],"name":"Akhet","url":"https://flwe.nl/akhet/","image":"https://flwe.nl/akhet/preview.jpg","description":"Let the sand out and the stone comes down. Twelve physics puzzles about sand, mirrors and sunlight. Free in the browser, on phone and desktop.","genre":["Puzzle","Physics"],"playMode":["SinglePlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":1},"gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"EUR"},"author":{"@type":"Person","name":"Ferdinand Weynschenk","url":"https://flwe.nl/"}}</script>
+<meta name="theme-color" content="#2a130d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235a2719'/%3E%3Ccircle cx='16' cy='14' r='7' fill='%23f0b64a'/%3E%3Cpath d='M3 26V16q4-4 7 0 1 6 6 6t6-6q3-4 7 0v10z' fill='%23f3d9a6'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="spots"></div>
+<header id="head">
+  <h1 id="title">Akhet</h1>
+  <p id="line">Let the sand out and the stone comes down.</p>
+</header>
+<p id="say" role="status"></p>
+<nav id="bar">
+  <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/></svg><span>Rewind</span></button>
+  <button id="again"><svg viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.700 3v4.500h-4.500"/></svg><span>Restart</span></button>
+  <button id="hint"><svg viewBox="0 0 24 24"><path d="M3 18.500h18M6.500 18.500a5.500 5.500 0 0 1 11 0M12 9V4.500M5.600 11.600 2.900 8.900M18.400 11.600l2.700-2.700"/></svg><span>Hint</span></button>
+  <button id="pick" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M9.500 20v-6h5v6M2.500 20h19"/></svg><span>Tombs</span></button>
+  <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg><span>Sound</span></button>
+</nav>
+<section id="won" hidden>
+  <p id="wonline"></p>
+  <button id="next">Next tomb</button>
+</section>
+<dialog id="tombs" aria-label="Tombs">
+  <div id="list"></div>
+  <button id="close">Back to the sand</button>
+</dialog>
+<p id="wait">Digging</p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
