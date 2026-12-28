@@ -84,7 +84,7 @@ export class Sim {
     this.count = new Uint16Array((W + 1) * (H - TOP + 1));
     this.head = new Int32Array(NX * NY + 1);
     this.fill();
-    this.rest = 0; this.still = false; this.hit = 0; this.won = false; this.t = 0;
+    this.rest = 0; this.calm = 0; this.still = false; this.hit = 0; this.won = false; this.t = 0;
     this.events = [];
     this.flow = 0;
     this.light();
@@ -155,6 +155,7 @@ export class Sim {
     let bm = 0;
     this.bodies.forEach((b, i) => { bm = Math.max(bm, Math.abs(b.y - by[i])); });
     this.grind = bm;
+    this.calm++; this.bodies.forEach(b => { if (!(Math.abs(b.y - b.ref) < .15)) { b.ref = b.y; this.calm = 0; } });   // a pillar that creeps is not at rest
     this.rest = mv < 5 && bm < .006 ? this.rest + 1 : 0;
     if (this.rest > 25 && !this.shake) { this.still = true; this.flow = this.grind = 0; this.vx.fill(0); this.vy.fill(0); this.bodies.forEach(b => b.vy = 0); }
     this.light();
@@ -345,18 +346,19 @@ export class Sim {
       }
     }
     this.paths = paths;
+    const calm = this.still || this.calm > 30;
     for (const s of this.seals) if (s.on && s.wax) {
       const h = heat.get(s) || 0;
-      s.heat = h > 2.6 ? s.heat + (this.grind > .012 ? 0 : 1 / 84) : Math.max(0, s.heat - 1 / 60);   // only from a mirror at rest
+      s.heat = h > 2.6 ? s.heat + (calm ? 1 / 84 : 0) : Math.max(0, s.heat - 1 / 60);   // only from a mirror at rest
       if (s.heat >= 1) this.open(s);
     }
     for (const q of this.ropes) if (q.on && q.dry) {
-      q.heat = (heat.get(q) || 0) > 2.6 ? q.heat + (this.grind > .012 ? 0 : 1 / 84) : Math.max(0, q.heat - 1 / 60);
+      q.heat = (heat.get(q) || 0) > 2.6 ? q.heat + (calm ? 1 / 84 : 0) : Math.max(0, q.heat - 1 / 60);
       if (q.heat >= 1) this.cut(q);
     }
     this.lits = hits.map(h => h / RAYS); this.lit = Math.min(...this.lits);
-    this.hit = this.lit > .5 ? this.hit + 1 : Math.max(0, this.hit - 2);
-    if (this.hit > 80 && !(this.grind > .003) && !this.won) { this.won = true; this.events.push({ kind: 'won' }); }
+    this.hit = this.lit > .5 ? this.hit + calm : Math.max(0, this.hit - 2);
+    if (this.hit > 60 && !this.won) { this.won = true; this.events.push({ kind: 'won' }); }
   }
 
   open(s) {
@@ -391,7 +393,7 @@ export class Sim {
     o.m.forEach((d, i) => { this.mirrors[i].dir = this.mirrors[i].a = d; });
     this.bodies.forEach(b => { b.loose = false; });
     o.q.forEach(([on, h], i) => { const q = this.ropes[i]; q.on = on; q.heat = h; if (!on) for (const j of [q.a, q.b]) if (this.bodies[j].hang) this.bodies[j].loose = true; });
-    this.still = o.still; this.rest = o.rest; this.hit = 0; this.won = false; this.flow = 0; this.grind = 0;
+    this.still = o.still; this.rest = o.rest; this.hit = 0; this.won = false; this.flow = 0; this.grind = 0; this.calm = 0;
     this.light();
   }
 }
