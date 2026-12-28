@@ -70,7 +70,7 @@ if (!isMainThread) {
   const todo = process.argv.length > 2 ? process.argv.slice(2).map(x => x - 1) : LEVELS.map((_, i) => i), t0 = Date.now();
   await Promise.all(todo.map(async n => { const o = await solve(n); writeFileSync(file, JSON.stringify(cache)); console.log(n + 1, JSON.stringify({ ...o, table: undefined })); if (!o.best) process.exitCode = 1; }));
   writeFileSync(file, JSON.stringify(cache));
-  if (todo.length === LEVELS.length) writeFileSync(new URL('../src/answers.js', import.meta.url), '// Written by tools/solve.mjs: every position of every tomb, [seals and dry ropes, mirrors, marks sunk and marks of sand in each room, next move or 0 when lost]. What is not here is lost.\nexport const ANSWERS = [\n' + LEVELS.map((_, n) => JSON.stringify(cache[hash(n)].table)).join(',\n') + '\n];\n');
+  if (todo.length === LEVELS.length && !process.env.LEVELS) writeFileSync(new URL('../src/answers.js', import.meta.url), '// Written by tools/solve.mjs: every position of every tomb, [seals and dry ropes, mirrors, marks sunk and marks of sand in each room, next move or 0 when lost]. What is not here is lost.\nexport const ANSWERS = [\n' + LEVELS.map((_, n) => JSON.stringify(cache[hash(n)].table)).join(',\n') + '\n];\n');
   console.log(((Date.now() - t0) / 1000).toFixed(1) + ' s');
   pool.forEach(w => w.terminate());
 }
