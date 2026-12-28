@@ -10,7 +10,7 @@ await Promise.all(jobs.map(async j => {
   const t = Date.now(); await p.goto(`http://localhost:${port}/?dev&q=1${l === '0' ? '' : '&l=' + l}`); await p.waitForFunction(() => window.A || !/Digging/.test(document.getElementById('wait').textContent), null, { timeout: 60000 });
   const run = (m) => p.evaluate(m => { const s = A.sim; if (m) { const o = m[0] === 'm' ? s.mirrors[+m.slice(1)] : s.seals[parseInt(m)]; A.act(o.b); } let k = 0; const part = m && m.includes('~') ? +m.split('~')[1] : 2500; do A.step(); while (++k < part && (!s.still || k < 120) && !s.won); return [k, s.won]; }, m);
   let r = null; for (const m of moves.split(',').filter(m => m && m !== 'pick')) r = await run(m);
-  if (process.env.POSTER) { await p.addStyleTag({ content: '#bar,#won,#line,#say{display:none!important} h1{font-size:104px!important;font-weight:900!important;letter-spacing:-.04em!important}' }); await p.evaluate(() => { document.getElementById('title').textContent = 'Akhet'; }); }
+  if (process.env.POSTER) { await p.addStyleTag({ content: '#head{left:172px!important} #bar,#won,#line,#say{display:none!important} h1{font-size:104px!important;font-weight:900!important;letter-spacing:-.04em!important}' }); await p.evaluate(() => { document.getElementById('title').textContent = 'Akhet'; }); }
   if (moves === 'pick') await p.click('#pick');
   await p.waitForTimeout(moves.includes('~') ? 700 : moves ? 3500 : 2500); await p.screenshot({ path: `${dir}/s${l}${moves.replace(/\W/g, '')}_${w}.png` }); console.log(j, r, Date.now() - t, 'ms'); await p.close();
 }));
