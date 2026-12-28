@@ -41,6 +41,7 @@ export function play(k) {
   const t = ac.currentTime;
   if (k === 'break') { burst('bandpass', 1300, .8, .9, .12); burst('lowpass', 240, 1, 1.1, .3); burst('bandpass', 2600, 2, .35, .1, .07); burst('bandpass', 1900, 2, .25, .1, .14); }
   if (k === 'melt') { burst('highpass', 4200, .5, .2, .9); pluck(hz(6), t, .25); pluck(hz(8), t + .12, .22); }
+  if (k === 'burn') { burst('highpass', 5200, .7, .3, .7); burst('bandpass', 1100, 3, .5, .16, .05); burst('lowpass', 130, 1, 1.4, .5, .28); }
   if (k === 'turn') { for (const [f, v] of [[1240, .07], [1868, .045], [2970, .025]]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0005, t + .8); o.connect(g).connect(music); o.start(); o.stop(t + .8); } }
   if (k === 'rewind') { burst('bandpass', 700, 1.4, .3, .5); }
   if (k === 'won') [0, 4, 7, 9].forEach((n, i) => { pluck(hz(n), t + i * .16, .34, 4); pluck(hz(n) / 2, t + i * .16, .2, 4); });

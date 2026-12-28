@@ -2,7 +2,7 @@
 import { createServer } from 'http'; import { readFile } from 'fs/promises'; import { extname } from 'path'; import { createRequire } from 'module';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
 const [, , dir, ...jobs] = process.argv, root = new URL('..', import.meta.url).pathname, T = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.woff2': 'font/woff2' };
-const srv = createServer(async (r, s) => { try { const f = r.url.split('?')[0]; const b = await readFile(root + (f === '/' ? 'index.html' : f.slice(1))); s.writeHead(200, { 'content-type': T[extname(f)] || 'text/html' }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
+const srv = createServer(async (r, s) => { try { const f = r.url.split('?')[0]; const b = f.endsWith('levels.js') && process.env.LEVELS ? (await readFile(process.env.LEVELS, 'utf8')).replace(/from '[^']*\/src\//g, "from './") : await readFile(root + (f === '/' ? 'index.html' : f.slice(1))); s.writeHead(200, { 'content-type': T[extname(f)] || 'text/html' }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(0);
 const port = srv.address().port, b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 await Promise.all(jobs.map(async j => {
   const [l, moves = '', size = '1200x800'] = j.split(':'), [w, h] = size.split('x').map(Number), p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: w < 500 ? 2 : 1 });

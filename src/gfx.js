@@ -1,6 +1,6 @@
 // Renderer. Rock, rooms and desert are baked once per tomb; sand, bodies and light are drawn every frame.
 import * as S from './shaders.js';
-import { W, H, TOP, BEAM, RAYS } from './sim.js';
+import { W, H, TOP, BEAM, RAYS, WIN, STRAND } from './sim.js';
 import { atlas, grains, walls } from './art.js';
 
 const LW = 150, LH = 183, DW = 400, DH = 488;
@@ -101,7 +101,7 @@ export class Gfx {
     for (const t of [this.tSdf, this.tBack, this.tFront]) if (t) gl.deleteTexture(t);
     this.tSdf = this.tex(w, h, gl.R16F, f);
     const a = walls(sim.lv); this.tBack = this.tex(0, 0, gl.RGBA8, a.back, 0, true); this.tFront = this.tex(0, 0, gl.RGBA8, a.front, 0, true);
-    this.lv = sim.lv; this.seed = seed; this.sky = SKIES[sim.lv.sky]; this.awake = 0;
+    this.lv = sim.lv; this.seed = seed; this.lits = []; this.sky = SKIES[sim.lv.sky]; this.awake = 0;
     for (const l of [...this.L, this.block, this.src]) { gl.bindFramebuffer(gl.FRAMEBUFFER, l.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     this.warm = 40;
   }
@@ -122,7 +122,13 @@ export class Gfx {
     const unit = [[0, 0], [1, 0], [1, 1], [0, 1]], disc = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     for (const b of sim.bodies) {
       const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, u = U['pillar' + (b.id & 1)], z0 = .35;
-      card(x0, b.y, x1, b.y + b.h, z0, [u[0], u[1], u[2], u[3] * b.h / 40], [0, 0, 0, 0]);
+      const face = (from, to, z, m = [0, 0, 0, 0]) => card(x0, b.y + from, x1, b.y + to, z, [u[0], u[1] + u[3] * from / 40, u[2], u[3] * (to - from) / 40], m);
+      if (b.win) {   // a slot right through, with the back of the stone still standing
+        const a = b.win - WIN, c = b.win + WIN, back = 6.4;
+        face(0, a, z0); face(c, b.h, z0); face(a - 1, c + 1, back);
+        quad([[x0, b.y + c, z0], [x1, b.y + c, z0], [x1, b.y + c, back], [x0, b.y + c, back]], unit, [1, 0, 0, 0]);
+        for (const [y, e] of [[a, -1], [c, 1]]) { card(x0, b.y + y, x1, b.y + y + e * .5, .3, [0, 0, 1, 1], [8, 1, 0, 0]); card(x0, b.y + y + e * .5, x1, b.y + y + e * 1.5, .3, [0, 0, 1, 1], [8, 0, 0, 0]); }
+      } else face(0, b.h, z0);
       quad([[x0, b.y, z0], [x1, b.y, z0], [x1, b.y, D - .6], [x0, b.y, D - .6]], unit, [1, 0, 0, 0]);
     }
     const heat = new Map();
@@ -136,7 +142,7 @@ export class Gfx {
       const fy = m.on == null ? y + 3.4 : y + 3.1;
       if (m.on != null || m.turn) { quad([[x - 1.5, fy, zc], [x + 1.5, fy, zc], [x + .28, y + .2, zc], [x - .28, y + .2, zc]], [[-1, 0], [1, 0], [.4, 1], [-.4, 1]], [6, 0, 0, 0]); if (m.turn) { quad([[x - 3, fy - 1, zc - .5], [x + 3, fy - 1, zc - .5], [x + 3.3, fy, zc - .5], [x - 3.3, fy, zc - .5]], [[-1, 0], [1, 0], [1, 1], [-1, 1]], [6, 1, m.a * 3, 0]); quad([[x - 3, fy - 1, zc - .5], [x + 3, fy - 1, zc - .5], [x + 3, fy - 1, zc + 2.5], [x - 3, fy - 1, zc + 2.5]], [[-1, 0], [1, 0], [1, 1], [-1, 1]], [6, 2, 0, 0]); } }
       else quad([[x - .3, y - 2.6, zc + .2], [x + .3, y - 2.6, zc + .2], [x + .3, y, zc + .2], [x - .3, y, zc + .2]], [[-1, 0], [1, 0], [1, 1], [-1, 1]], [6, 0, 0, 0]);
-      quad([at(-l, -r), at(l, -r), at(l, r), at(-l, r)], disc, [2, -h * Math.sign(q || 1) * .6, -Math.abs(q) * .7, m.lit * .55]);
+      quad([at(-l, -r), at(l, -r), at(l, r), at(-l, r)], disc, m.glass ? [10, q, h, m.lit] : [2, -h * Math.sign(q || 1) * .6, -Math.abs(q) * .7, m.lit * .55]);
       quad([at(-l - .1, -r + .35), at(l + .1, -r + .35), at(l + .1, r + .35), at(-l - .1, r + .35)].map(p => [p[0], p[1] + .22, p[2] + .02]), disc, [2, 0, .5, 0]);
     }
     for (const s of sim.seals) {
@@ -146,18 +152,25 @@ export class Gfx {
       card(x0, y0, x1, y1, .1, [u[0] + u[2] * (.5 - tw / 2), u[1] + u[3] * (.5 - th / 2), u[2] * tw, u[3] * th], s.wax ? [7, k * .9, 0, 0] : [0, 0, 0, 0]);
       if (!s.wax || k < .5) quad([[x0, y0, .1], [x1, y0, .1], [x1, y0, 5], [x0, y0, 5]], [[u[0], u[1]], [u[0] + u[2] * tw, u[1]], [u[0] + u[2] * tw, u[1] + u[3] * .3], [u[0], u[1] + u[3] * .3]], [0, 0, 0, 0]);
     }
-    const g = sim.lv.goal, f = U.falcon, fl = g.face > 0;
-    card(fl ? g.x + 8 : g.x - 8, g.y - 4.6, fl ? g.x - 8 : g.x + 8, g.y + 15.4, S.MID, f, [0, 1 + this.glow, g.x, g.y]);
+    sim.lv.goals.forEach((g, i) => {
+      const f = U.falcon, fl = g.face > 0, own = (this.lits ||= [])[i] = (this.lits[i] || 0) + ((sim.lits[i] > .5 ? .55 : 0) - (this.lits[i] || 0)) * .08;
+      card(fl ? g.x + 8 : g.x - 8, g.y - 4.6, fl ? g.x - 8 : g.x + 8, g.y + 15.4, S.MID, f, [0, 1 + Math.max(own, this.glow), g.x, g.y]);
+    });
     // ropes: up from the shoulders of a pillar, over a beam above ground, down to the other
     for (const r of sim.ropes) {
-      const a = sim.bodies[r.a], b = sim.bodies[r.b], top = -7.2;
-      const rope = (x, y0, y1, z, ph) => quad([[x - .42, y0, z], [x + .42, y0, z], [x + .42, y1, z], [x - .42, y1, z]], [[y0 + ph, -1], [y0 + ph, 1], [y1 + ph, 1], [y1 + ph, -1]], [3, 0, 0, 0]);
-      for (const [p, s] of [[a, 1], [b, -1]]) { rope(p.x - 4.7, top, p.y + .4, 1, -p.y); rope(p.x + 4.7, top, p.y + .4, 1, -p.y); }
-      const x0 = Math.min(a.x, b.x) - 4.7, x1 = Math.max(a.x, b.x) + 4.7, ph = a.y * (a.x < b.x ? 1 : -1);
-      quad([[x0, top - 1.2, 1.1], [x1, top - 1.2, 1.1], [x1, top - .4, 1.1], [x0, top - .4, 1.1]], [[x0 + ph, -1], [x1 + ph, -1], [x1 + ph, 1], [x0 + ph, 1]], [3, 0, 0, 0]);
+      const a = sim.bodies[r.a], b = sim.bodies[r.b], top = -7.2, S4 = STRAND;
+      r.gone = r.on ? 0 : Math.min(1, (r.gone || 0) + .008);
+      const line = (x, y0, y1, ph, kind, heat = 0) => { const w = kind === 9 ? .62 : .42; quad([[x - w, y0, 1], [x + w, y0, 1], [x + w, y1, 1], [x - w, y1, 1]], [[y0 + ph, -1], [y0 + ph, 1], [y1 + ph, 1], [y1 + ph, -1]], [kind, r.dry ? 1 : 0, heat, r.at ? r.at[1] : 0]); };
+      for (const p of [a, b]) for (const e of [-S4, S4]) {
+        if (!r.dry || !p.hang) line(p.x + e, top, p.y + .4, -p.y, r.dry ? 9 : 3);
+        else if (r.on) line(p.x + e, top, p.y + .4, -p.y, 3, r.heat);
+        else { line(p.x + e, top, r.at[1] - .6 - (e > 0 ? .9 : 0), 0, 3, 1 - r.gone); line(p.x + e, p.y - 1.6 + (e > 0 ? .5 : 0), p.y + .4, 0, 3, 0); }
+      }
+      const x0 = Math.min(a.x, b.x) - S4, x1 = Math.max(a.x, b.x) + S4, ph = a.y * (a.x < b.x ? 1 : -1);
+      quad([[x0, top - 1.2, 1.1], [x1, top - 1.2, 1.1], [x1, top - .4, 1.1], [x0, top - .4, 1.1]], [[x0 + ph, -1], [x1 + ph, -1], [x1 + ph, 1], [x0 + ph, 1]], [3, r.dry ? 1 : 0, 0, 0]);
       for (const x of [a.x, b.x]) for (const e of [-7.2, 7.2]) quad([[x + e - .6, top + .2, 1.4], [x + e + .6, top + .2, 1.4], [x + e + .8, .2, 1.4], [x + e - .8, .2, 1.4]], [[0, 0], [1.2, 0], [1.2, 1], [0, 1]], [4, 0, 0, 0]);
       for (const x of [a.x, b.x]) quad([[x - 8.6, top - .1, 1.3], [x + 8.6, top - .1, 1.3], [x + 8.6, top + 1, 1.3], [x - 8.6, top + 1, 1.3]], [[0, 0], [0, 2], [1, 2], [1, 0]], [4, -.4, 0, 0]);
-      for (const x of [a.x - 4.7, a.x + 4.7, b.x - 4.7, b.x + 4.7]) quad([[x - 1.15, top - 1.25, .8], [x + 1.15, top - 1.25, .8], [x + 1.15, top + 1.05, .8], [x - 1.15, top + 1.05, .8]], disc, [5, ((ph / 7) % 1 + 1) % 1, 0, 0]);
+      for (const x of [a.x - S4, a.x + S4, b.x - S4, b.x + S4]) quad([[x - 1.15, top - 1.25, .8], [x + 1.15, top - 1.25, .8], [x + 1.15, top + 1.05, .8], [x - 1.15, top + 1.05, .8]], disc, [5, ((ph / 7) % 1 + 1) % 1, 0, 0]);
     }
     for (const p of sim.shards || []) { const k = p.r * (1 - p.t * .7), u = U.clay, c = Math.cos(p.a) * k, d = Math.sin(p.a) * k, m = (p.r * 7 % 1) * .7; quad([[p.x - c, p.y - d, .05], [p.x + d, p.y - c * .7, .05], [p.x + c * .9, p.y + d, .05], [p.x - d * .8, p.y + c, .05]], [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => [u[0] + u[2] * (m + a * .2), u[1] + u[3] * (m + b * .2)]), [0, 0, 0, 0]); }
     return new Float32Array(o);
@@ -191,7 +204,7 @@ export class Gfx {
       }
       const e = p[p.length - 1]; if (e[1] > .5) { box(sp, e[0] - 3, e[1] - 3, e[0] + 3, e[1] + 3); if (e[2] > .3) box(sp, e[0] - 2, e[1] - 2, e[0] + 2, e[1] + 2); }
     }
-    if (this.awake > .01) { const g = lv.goal; for (let i = 0; i < 2; i++) { const k = 6 + i * 4; box(sp, g.x - k, g.y - k, g.x + k, g.y + k); } }
+    if (this.awake > .01) for (const g of lv.goals) for (let i = 0; i < 2; i++) { const k = 6 + i * 4; box(sp, g.x - k, g.y - k, g.x + k, g.y + k); }
     const sun = s[2].map((v, i) => Math.pow(v, night ? 1 : 1.5) * (night ? 1.5 : 1.55) * (1 + i * -.02));
     gl.clearColor(0, 0, 0, 0);
     this.buffer('ray', new Float32Array(r), [2, 2]);
@@ -199,7 +212,7 @@ export class Gfx {
     this.use(P.ray, this.src, { uView: flip, uFlat: 0, uSun: sun.map(v => v * .012) }); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, r.length / 4);
     this.buffer('spot', new Float32Array(sp), [2, 2]);
     this.use(P.spot, this.src, { uView: flip, uFlat: 0, uSun: sun.map(v => v * (.075 + .012 * this.awake)) }); gl.drawArrays(gl.TRIANGLES, 0, sp.length / 4);
-    for (const b of sim.bodies) box(bl, b.x - b.w / 2, b.y + .6, b.x + b.w / 2, b.y + b.h, 1);
+    for (const b of sim.bodies) for (const [u, v] of b.win ? [[.6, b.win - WIN], [b.win + WIN, b.h]] : [[.6, b.h]]) box(bl, b.x - b.w / 2, b.y + u, b.x + b.w / 2, b.y + v, 1);
     for (const b of sim.seals) if (b.on) box(bl, b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2, 1);
     gl.disable(gl.BLEND);
     this.buffer('block', new Float32Array(bl), [2, 2]);

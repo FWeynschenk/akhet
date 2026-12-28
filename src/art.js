@@ -1,7 +1,7 @@
 // Everything drawn or carved by hand: pillar inscriptions, the falcon, seals, wall paintings.
 // Each piece is painted twice, once as colour and once as height, and the heights become normals.
 import { W, H, TOP, MARK } from './sim.js';
-import { stop } from './levels.js';
+import { stop } from './plan.js';
 
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let s0 = 5;
@@ -179,7 +179,8 @@ export function walls(lv) {
   const w = W * PX, h = (H - TOP) * PX, back = cv(w, h), front = cv(w, h), c = back.getContext('2d'), f = front.getContext('2d');
   s0 = 77;
   for (const g of [c, f]) g.setTransform(PX, 0, 0, PX, 0, -TOP * PX);
-  const { x, y } = lv.goal, L = x - 9, R = x + 9;
+  for (const { x, y } of lv.goals) {
+  const L = x - 9;
   c.fillStyle = '#c99a5b'; c.fillRect(L, y - 12, 18, 28);
   c.fillStyle = '#1b3a72'; c.fillRect(L, y - 12, 18, 11.4);
   c.fillStyle = '#e0ae45'; for (let j = 0; j < 9; j++) for (let i = 0; i < 13; i++) star(c, L + .8 + i * 1.5 + (j & 1) * .75, y - 11.4 + j * 1.25, .42);
@@ -190,6 +191,7 @@ export function walls(lv) {
   c.fillStyle = '#7a3b22'; c.font = `3px ${G}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   [...'\u{132F9}\u{131F3}\u{13080}\u{132BD}\u{1320C}'].forEach((s, i) => { c.fillStyle = [PIG.blue, PIG.red, '#4a2616', PIG.green, PIG.red][i]; c.fillText(s, L + 2 + i * 3.5, y + 4.4); });
   strip(y + 6.6, .22, PIG.red); strip(y + 7, 6, '#8c4a2a'); strip(y + 7, .2, PIG.gold);
+  }
   // courses of stone in the shafts
   for (const s of lv.shafts) for (let j = -2; j < 24; j++) {
     c.strokeStyle = 'rgba(40,20,14,.5)'; c.lineWidth = .16; c.beginPath(); c.moveTo(s.x - 8, j * 3.4); c.lineTo(s.x + 8, j * 3.4);

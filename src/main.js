@@ -1,5 +1,5 @@
 import { Sim, MARK } from './sim.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, NAMES, LINES, WON, CHAPTERS } from './levels.js';
 import { Gfx } from './gfx.js';
 import { ready } from './art.js';
 import { ANSWERS } from './answers.js';
@@ -7,21 +7,8 @@ import * as audio from './audio.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), root = document.documentElement;
 const GLYPH = ['\u{131F3}', '\u{133E4}\u{133E4}\u{133E4}', '\u{131F6}', '\u{13209}', '\u{1339F}', '\u{13079}', '\u{132BD}', '\u{13217}', '\u{131A3}', '\u{13080}', '\u{132A8}', '\u{1320C}'];
-const LINES = [
-  'Tap the clay seal. The sand runs out, the pillar sinks, and the mirror goes with it.',
-  'Strokes under a room: how many marks of sand it holds. The falcon waits four marks down.',
-  'Light melts wax, but it needs a moment. The mirror has to come to rest in front of it.',
-  'Two pillars, one room between them. Whoever fills it first keeps it.',
-  'A pillar on its ledge can sink no further. Mind what it leaves behind.',
-  'The mirror on the blue foot turns. Tap it.',
-  'What goes down on one end of a rope comes up on the other.',
-  'Sand buries mirrors.',
-  'One seal. The light does the rest, if you point it well.',
-  'Each pillar holds the key to the other.',
-  'Something borrowed.',
-  'Three pillars and the moon.',
-];
-const WON = ['The sun is in.', 'Four marks, to the grain.', 'Wax first, then the falcon.', 'Good neighbours.', 'Just enough left.', 'Well turned.', 'They met halfway.', 'Dry feet.', 'One tap was all it took.', 'They understood each other.', 'All debts paid.', 'Akhet: the place where the sun comes up.'];
+const GLYPHS = [...GLYPH, ...'\u{132F9}\u{13216}\u{13153}\u{133CF}\u{13143}\u{131CB}\u{132B5}\u{1308B}\u{13193}\u{1309D}\u{13171}\u{131FC}\u{130ED}\u{1339B}\u{131B8}\u{13296}\u{13300}\u{1313F}\u{13191}\u{132AA}'];
+const chapter = n => { let from = 0; for (const c of CHAPTERS) { if (n < from + c.n) return { ...c, from, k: n - from }; from += c.n; } };
 
 let gfx, sim, lv, at = 0, past = [], track = [], back = null, shards = [], hot = -1, moved = false, time = 0, first = true, hinted = null;
 let done = []; try { done = JSON.parse(localStorage.getItem('akhet')) || []; } catch {}
@@ -31,7 +18,7 @@ const say = (t, ms = 3600) => { $('say').textContent = t; $('say').classList.add
 function open(n) {
   at = n; lv = LEVELS[n](); sim = new Sim(lv); past = []; track = []; back = null; shards = []; hot = -1; hinted = null;
   root.classList.toggle('night', lv.sky === 'moon' || lv.sky === 'dusk'); document.body.classList.toggle('first', first);
-  $('title').textContent = first ? 'Akhet' : lv.name; $('line').textContent = LINES[n]; $('won').hidden = true; $('say').classList.remove('on');
+  $('title').textContent = first ? 'Akhet' : lv.name; { const c = chapter(n); $('line').textContent = LINES[n] || `${c.name}, ${c.k + 1} of ${c.n}`; } $('won').hidden = true; $('say').classList.remove('on');
   gfx.level(sim, n * 1.37 + 2); gfx.glow = 0; fit(); gfx.fade = 0;
   // real buttons over the seals and mirrors, so keys and screen readers work too
   const box = $('spots'); box.textContent = '';
@@ -75,7 +62,7 @@ function undo(all) {
 function hint() {
   audio.wake();
   if (sim.won || back) return;
-  const seals = sim.seals.map(s => +s.on).join(''), dirs = sim.mirrors.map(m => m.dir > 0 ? 'a' : 'b').join(''), ys = sim.bodies.map(b => (b.y - b.y0) / MARK);
+  const seals = sim.seals.map(s => +s.on).join('') + sim.ropes.filter(q => q.dry).map(q => +q.on).join(''), dirs = sim.mirrors.map(m => m.dir > 0 ? 'a' : 'b').join(''), ys = sim.bodies.map(b => (b.y - b.y0) / MARK);
   if (!sim.still) return say('Let the sand settle first.', 2000);
   let best = null, bd = 1e9;
   for (const [s, d, y, move] of ANSWERS[at] || []) if (s === seals && d === dirs) { const e = y.reduce((t, v, i) => t + Math.abs(v - ys[i]), 0); if (e < bd) { bd = e; best = move; } }
@@ -86,21 +73,22 @@ function hint() {
 function step() {
   if (back) {
     const f = track[Math.max(0, back.k | 0)];
-    if (f && back.k >= 0) { sim.n = f.x.length; sim.x.set(f.x); sim.y.set(f.y); f.b.forEach((y, i) => { sim.bodies[i].y = y; }); f.s.forEach(([on, h], i) => { sim.seals[i].on = on; sim.seals[i].heat = h; }); f.m.forEach((a, i) => { sim.mirrors[i].a = a; }); sim.light(); sim.won = false; sim.events.length = 0; back.k -= back.step; gfx.glow *= .85; gfx.awake *= .85; }
+    if (f && back.k >= 0) { sim.n = f.x.length; sim.x.set(f.x); sim.y.set(f.y); f.b.forEach((y, i) => { sim.bodies[i].y = y; }); f.s.forEach(([on, h], i) => { sim.seals[i].on = on; sim.seals[i].heat = h; }); f.m.forEach((a, i) => { sim.mirrors[i].a = a; }); f.q.forEach(([on, h], i) => { sim.ropes[i].on = on; sim.ropes[i].heat = h; }); sim.light(); sim.won = false; sim.events.length = 0; back.k -= back.step; gfx.glow *= .85; gfx.awake *= .85; }
     else { sim.load(back.to); sim.events.length = 0; back = null; track = []; gfx.glow = gfx.awake = 0; sim.mirrors.forEach(m => { m.spin = null; }); }
     return;
   }
   for (const m of sim.mirrors) if (m.spin) { const s = m.spin; s[2] = Math.min(1, s[2] + 1 / 26); const e = s[2] * s[2] * (3 - 2 * s[2]); m.a = s[0] + (s[1] - s[0]) * e; if (s[2] >= 1) m.spin = null; }
   sim.step();
   if (past.length && !sim.won && (!sim.still || sim.mirrors.some(m => m.spin)) && sim.t % 3 === 0) {
-    track.push({ x: Float32Array.from(sim.x.subarray(0, sim.n)), y: Float32Array.from(sim.y.subarray(0, sim.n)), b: sim.bodies.map(b => b.y), s: sim.seals.map(s => [s.on, s.heat]), m: sim.mirrors.map(m => m.a) });
+    track.push({ x: Float32Array.from(sim.x.subarray(0, sim.n)), y: Float32Array.from(sim.y.subarray(0, sim.n)), b: sim.bodies.map(b => b.y), s: sim.seals.map(s => [s.on, s.heat]), m: sim.mirrors.map(m => m.a), q: sim.ropes.map(q => [q.on, q.heat]) });
     if (track.length > 260) track = track.filter((_, i) => i & 1);
   }
   for (const e of sim.events.splice(0)) {
     audio.play(e.kind);
     if (e.kind === 'break') for (let i = 0; i < 16; i++) { const s = e.s; shards.push({ x: s.x + (Math.random() - .5) * s.w, y: s.y + (Math.random() - .5) * s.h, vx: (Math.random() - .5) * 26, vy: -Math.random() * 16, r: .35 + Math.random() * .75, a: Math.random() * 6, w: (Math.random() - .5) * .4, t: 0 }); }
-    if (e.kind === 'won') { if (!done.includes(at)) { done.push(at); keep(); } setTimeout(() => { if (!sim.won) return; $('wonline').textContent = WON[at]; $('next').textContent = at + 1 < LEVELS.length ? 'Next tomb' : 'All tombs'; $('won').hidden = false; $('say').classList.remove('on'); }, at + 1 < LEVELS.length ? 1500 : 3600);
-      if (at + 1 === LEVELS.length) setTimeout(() => { if (sim.won) { lv.sky = 'dawn'; gfx.dawn(); root.classList.remove('night'); } }, 1900); }
+    if (e.kind === 'burn') { const [x, y] = e.q.at, w = sim.bodies.find(b => Math.abs(Math.abs(b.x - x) - 4.7) < .1)?.x ?? x; for (let i = 0; i < 18; i++) shards.push({ x: w + (i & 1 ? 4.7 : -4.7), y: y + (Math.random() - .5) * 2, vx: (Math.random() - .5) * 16, vy: -Math.random() * 14, r: .18 + Math.random() * .3, a: Math.random() * 6, w: (Math.random() - .5) * .4, t: 0 }); }
+    if (e.kind === 'won') { if (!done.includes(at)) { done.push(at); keep(); } setTimeout(() => { if (!sim.won) return; $('wonline').textContent = WON[at]; $('next').textContent = at + 1 < LEVELS.length ? 'Next tomb' : 'All tombs'; $('won').hidden = false; $('say').classList.remove('on'); }, lv.sky === 'moon' ? 3600 : 1500);
+      if (lv.sky === 'moon') setTimeout(() => { if (sim.won) { lv.sky = 'dawn'; gfx.dawn(); root.classList.remove('night'); } }, 1900); }
   }
   shards = shards.filter(s => (s.t += 1 / 60) < 1.1); for (const s of shards) { s.vy += 1.6; s.x += s.vx / 60; s.y += s.vy / 60; s.a += s.w; }
 }
@@ -125,10 +113,20 @@ $('undo').onclick = () => undo(); $('again').onclick = () => undo(true); $('hint
 $('next').onclick = () => { if (at + 1 < LEVELS.length) open(at + 1); else tombs(); };
 function tombs() {
   $('list').textContent = '';
-  LEVELS.forEach((_, i) => { const b = document.createElement('button'), g = document.createElement('i'), s = document.createElement('span'); g.textContent = GLYPH[i]; g.setAttribute('aria-hidden', 'true'); s.textContent = NAMES[i]; b.append(g, s); if (done.includes(i)) { b.className = 'done'; b.setAttribute('aria-label', NAMES[i] + ', solved'); } if (i === at) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('tombs').close(); first = false; open(i); }; $('list').append(b); });
-  $('tombs').showModal();
+  const el = (t, text, c) => { const e = document.createElement(t); if (text != null) e.textContent = text; if (c) e.className = c; return e; };
+  let i = 0, now = null;
+  for (const c of CHAPTERS) {
+    const box = el('section'), h = el('h2', c.name), grid = el('div'), got = done.filter(d => d >= i && d < i + c.n).length;
+    h.append(el('small', got === c.n ? 'all open' : `${got} of ${c.n}`)); box.append(h, el('p', c.about), grid);
+    for (const end = i + c.n; i < end; i++) {
+      const n = i, b = el('button', null, done.includes(n) ? 'done' : ''), g = el('i', GLYPHS[n % GLYPHS.length]); g.setAttribute('aria-hidden', 'true'); b.append(g, el('span', NAMES[n]));
+      if (done.includes(n)) b.setAttribute('aria-label', NAMES[n] + ', solved'); if (n === at) { b.setAttribute('aria-current', 'true'); now = b; }
+      b.onclick = () => { $('tombs').close(); first = false; open(n); }; grid.append(b);
+    }
+    $('list').append(box);
+  }
+  $('tombs').showModal(); now?.scrollIntoView({ block: 'center' }); now?.focus({ preventScroll: true });
 }
-const NAMES = LEVELS.map(f => f().name);
 $('pick').onclick = tombs; $('close').onclick = () => $('tombs').close(); $('tombs').onclick = e => { if (e.target === $('tombs')) $('tombs').close(); };
 $('sound').onclick = () => { audio.wake(); const on = $('sound').getAttribute('aria-pressed') !== 'true'; $('sound').setAttribute('aria-pressed', on); audio.mute(!on); };
 addEventListener('keydown', e => { if (e.ctrlKey && e.key !== 'z' || e.metaKey && e.key !== 'z' || $('tombs').open) return; const k = e.key.toLowerCase(); if (k === 'z' || k === 'backspace') undo(); else if (k === 'r') undo(true); else if (k === 'h') hint(); else if (k === 'm') $('sound').click(); else if (k === 'n' && sim.won) $('next').click(); });

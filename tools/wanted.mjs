@@ -1,0 +1,25 @@
+// What each chapter asks of tools/find.mjs: which ground plans, which choices are locked, and what an answer has to make use of.
+const S = [[0, 1, 2, 3]], SS = [[0, 1, 2]], D = [[0, 1, 2, 3]];
+export const ASK = {
+  quarry1: { shapes: ['solo'], set: { rc: [0, 0, 2, 3], turn: [0, 0, 1] }, len: 3, luck: 17, need: t => t.has('door') },
+  quarry2: { shapes: ['duo'], set: { route: ['up', 'over'], PD: D, QD: D, Pd: [0, 1, 2, 3], Qd: [0, 1, 2, 3] }, need: t => t.has('door') || t.has('share') },
+  granary1: { shapes: ['solo'], set: { LS: SS, RS: SS, Ls: [0, 1, 2, 3], Rs: [0, 1, 2, 3], Ld: [0, 1, 2], Rd: [0, 1, 2] }, len: 3, need: t => t.has('silo') },
+  granary2: { shapes: ['duo'], set: { route: ['up', 'over'], Ms: [0, 1, 2], PLs: [0, 1, 2], QRs: [0, 1, 2], mid: ['share', 'share', 'melt'] }, need: t => t.has('silo') },
+  window: { shapes: ['duo'], set: { route: ['over'], win: [2, 3, 4], mid: ['share', 'melt', 'pit', 'flood'] }, need: (t, w) => w() },
+  window2: { shapes: ['duo'], set: { route: ['over'], win: [2, 3, 4], mid: ['share', 'melt', 'pit', 'flood'], Ms: [0, 1, 2], QRs: [0, 1, 2], PLs: [0, 1], Pd: [0, 1, 2, 3], Qd: [0, 1, 2, 3], pt: [0, 0, 1] }, luck: 17, need: (t, w) => w() },
+  window3: { shapes: ['row'], set: { win: [2, 3], rope: [0] }, need: (t, w) => w() },
+  mix1: { shapes: ['duo'], set: { route: ['up', 'over'], win: [0, 2, 3, 4], pt: [0, 1], Ms: [0, 1, 2], PLs: [0, 0, 1], QRs: [0, 1, 2], Pd: [0, 1, 2], Qd: [0, 1, 2], mid: ['share', 'melt', 'pit', 'flood'] }, need: (t, w) => [...t].filter(k => k !== 'win').length + (t.has('win') && w() ? 1 : 0) >= 3 },
+  mix0: { shapes: ['duo'], set: { route: ['up', 'over'], pt: [0, 1], Ms: [0, 1, 2], PLs: [0, 0, 1], QRs: [0, 1, 2], Pd: [0, 1, 2], Qd: [0, 1, 2], rope: [0, 0, 'wet'], mid: ['share', 'melt', 'pit', 'flood'] }, need: t => [...t].length >= 3 },
+  rope: { shapes: ['duo'], set: { route: ['up', 'over'], rope: ['dry'], win: [0, 0, 2, 3], Pd: [0, 1, 2], PLs: [0, 0, 1], PRs: [0, 0, 1, 2] }, len: 3, luck: 20, need: t => t.has('burn') },
+  rope3: { shapes: ['row'], set: { rope: ['dry'], win: [0, 0, 2, 3] }, need: t => t.has('burn') },
+  twin: { shapes: ['duo'], set: { route: ['twin'], Ms: [0, 0, 1, 2], mid: ['share', 'share', 'melt', 'pit'] }, need: () => true },
+  cross: { shapes: ['cross'], set: { win: [0, 0, 2, 3], rwin: [0, 0, 2, 3, 4], QLs: [0, 0, 1], RRs: [0, 0, 1] }, need: () => true },
+  stairs1: { shapes: ['stairs'], set: { Pd: [0, 1, 2, 3], Qd: [0, 0, 1, 2] }, need: t => t.has('door') },
+  stairs2: { shapes: ['stairs'], set: { PLs: [0, 1, 2], QRs: [0, 1, 2] }, need: t => t.has('silo') },
+  stairs3: { shapes: ['stairs'], set: { win: [2, 3], PLs: [0, 0, 1], Pd: [0, 0, 1, 2] }, need: (t, w) => w() },
+  stairs4: { shapes: ['stairs'], set: { win: [0, 2, 3], pt: [0, 1], PLs: [0, 1, 2], QRs: [0, 1, 2], Pd: [0, 1, 2], Qd: [0, 0, 1, 2] }, need: (t, w) => [...t].filter(k => k !== 'win').length + (t.has('win') && w() ? 1 : 0) >= 3 },
+  last1: { shapes: ['duo'], set: { route: ['twin'], win: [0], Ms: [0, 1, 2], PLs: [0, 1], QRs: [0, 1], Pd: [0, 0, 1, 2], Qd: [0, 0, 1, 2], mid: ['share', 'melt', 'pit'] }, len: 5, luck: 8, need: t => [...t].length >= 3 },
+  last2: { shapes: ['duo'], set: { route: ['up', 'over'], rope: ['dry'], win: [0, 2, 3], PLs: [0, 1, 2], PRs: [0, 1, 2], Pd: [0, 1, 2, 3] }, len: 4, luck: 8, need: t => t.has('burn') && (t.has('silo') || t.has('door')) },
+  last3: { shapes: ['row'], set: { rope: [0, 'dry'], win: [0, 2, 3], mid: ['pit', 'melt', 'flood'] }, len: 5, luck: 8, need: t => [...t].length >= 3 },
+  last4: { shapes: ['cross'], set: { win: [0, 2, 3], rwin: [0, 2, 3], QLs: [0, 1], RRs: [0, 1] }, len: 5, luck: 8, need: t => t.has('silo') || t.has('win') },
+};

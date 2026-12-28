@@ -1,108 +1,9 @@
-// Every tomb: what is carved out, where the sand lies, what stands on it.
-// Sizes of rooms are worked out from the number of marks a pillar should sink when they fill.
-import { rect, MARK, TOP } from './sim.js';
+import { Plan, stop } from './plan.js';
+import * as SHAPES from './shapes.js';
+import { FOUND } from './found.js';
 
-export const PW = 11.2, SW = 11.7, PER = 57.6;    // pillar and shaft width, sand per mark
-const LOOSE = 1.045;                             // poured sand lies a little looser
-export const stop = k => 6.9 + MARK * k;         // height of a mirror whose pillar has sunk k marks
-
-const area = p => Math.abs(p.reduce((s, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return s + x * v - u * y; }, 0)) / 2;
-
-// Collects a level. All the helpers push into it.
-class Plan {
-  constructor(o) { Object.assign(this, { open: [], sand: [], pillars: [], seals: [], mirrors: [], ropes: [], tallies: [], shafts: [], suns: [], ...o }); }
-  carve(p) { this.open.push(p); return this; }
-  // A pillar in its shaft. k: mark it starts at, sink: marks it can sink, h: its height
-  pillar(x, { k = 0, sink = 5, h = 5 * sink + 3, from = TOP - 4, dir, turn, hang, top, spare = 7, land } = {}) {
-    const y = 10 + MARK * k, id = this.pillars.length, base = y + h, floor = base + (hang ? 1 : sink * MARK + spare);
-    this.pillars.push({ x, y, w: PW, h, hang, min: hang ? undefined : -99, max: land ? y + sink * MARK : floor - h - .5, mass: hang ? 45 : 90 });
-    this.carve(rect(x - SW / 2, top ?? from, x + SW / 2, floor));
-    this.shafts.push({ x, k, sink, y0: y - 3.1, hang });
-    if (!hang) this.sand.push(rect(x - SW / 2, base + .3, x + SW / 2, floor));
-    if (dir) this.mirrors.push({ on: id, dir, turn });
-    return { id, x, floor, l: x - SW / 2, r: x + SW / 2 };
-  }
-  // Room straight under a floor opening
-  under(p, marks, { w = 16, seal = {}, dx = 0, ow = 6 } = {}) {
-    const x = p.x + dx, y = p.floor + 2.6;
-    this.carve(rect(x - ow / 2, p.floor - .5, x + ow / 2, y + .5));
-    this.room(x, y, marks * PER * LOOSE - ow * 2.3, w, ow, marks);
-    this.seals.push({ x, y: p.floor + 1.3, w: ow + .6, h: 2.4, ...seal });
-    return this;
-  }
-  room(x, y, a, w, ow, marks, lean = 0, n = marks) {
-    const s = .62, l = w / 2 + lean, r = w / 2 - lean, yl = y + (l - ow / 2) * s, yr = y + (r - ow / 2) * s, e = Math.max(yl, yr);
-    const roof = [[x - ow / 2, y], [x + ow / 2, y], [x + r, yr], [x + r, e], [x - l, e], [x - l, yl]];
-    const y1 = e + (a - area(roof)) / w;
-    if (y1 < e) throw new Error(`room too wide: ${marks} at ${x}`);
-    this.carve([[x - ow / 2, y], [x + ow / 2, y], [x + r, yr], [x + r, y1], [x - l, y1], [x - l, yl]]);
-    if (marks) this.tallies.push({ x: x + (r - l) / 2, y: y1 + 3, n });
-    this.deep = Math.max(this.deep || 0, y1);
-    return y1;
-  }
-  // Room to one side (-1 left, 1 right), down a chute
-  aside(p, side, marks, { run = 9, w = 14, lean = 0, seal = {}, y = p.floor, drop = 1.05 } = {}) {
-    const x0 = side < 0 ? p.l : p.r, t = 6.4, x1 = x0 + side * run, y1 = y + (run - 3) * drop;
-    const ch = [[x0 - side * .6, y - t], [x1 + side * 3, y1 - t + 3 * drop + 1.5], [x1 + side * 3, y1 + 1], [x1 - side * 3, y1 + 1], [x0 + side * .2, y], [x0 - side * .6, y]];
-    this.carve(ch);
-    this.room(x1, y1, marks * PER * LOOSE - area(ch) * .86, w, 6, marks, lean);
-    this.seals.push({ x: x0 + side * 1.3, y: y - t / 2 + side * 0, w: 2.4, h: t + 1.6, ...seal });
-    return this;
-  }
-  hall(k, x0, x1, hh = 2.5) { const y = stop(k); return this.carve(rect(x0, y - hh, x1, y + hh)); }
-  duct(x, y0, y1, hw = 2.5) { return this.carve(rect(x - hw, y0, x + hw, y1)); }
-  // Light leaves pillar p at stop k, goes down a duct at xd and meets wax in the wall of q. Behind the wax: sand.
-  conduit(p, side, k, xd, q, wall, marks, { y = q.floor, w = 13, n = marks } = {}) {
-    const wx = wall < 0 ? q.l : q.r, into = -wall, far = xd - into * 2.5, end = far + into * w;
-    this.hall(k, p.x, xd + side * 2.5).mirror(xd, stop(k), -side).duct(xd, stop(k) - 2.5, y - 1);
-    this.mirror(xd, y - 4, -into).carve(rect(...[far, wx + into * .5].sort((a, b) => a - b).flatMap((v, i) => [v, i ? y : y - 6.5])));
-    const a = marks * PER * LOOSE - Math.abs(wx - far) * 5.6, y1 = y + a / w;
-    this.carve(rect(Math.min(far, end), y - 2, Math.max(far, end), y1));
-    this.tallies.push({ x: (far + end) / 2, y: y1 + 3, n });
-    this.deep = Math.max(this.deep || 0, y1);
-    this.seals.push({ x: wx + wall * 1.3, y: y - 3.2, w: 2.4, h: 8, wax: true });
-    return this;
-  }
-  // The room at the foot of a duct, open to pillar p as well: clay on its side, wax on the other.
-  cellar(p, q, k, xd, marks, w, n = marks) {
-    const y = q.floor, y1 = y + (marks * PER * LOOSE - (q.l - p.r) * 5.4) / w, m = (p.r + q.l) / 2;
-    this.hall(k, p.x, xd + 2.5).mirror(xd, stop(k), -1).duct(xd, stop(k) - 2.5, y - 1).mirror(xd, y - 4, -1);
-    this.carve(rect(p.r - .5, y - 6.5, q.l + .5, y)).carve(rect(m - w / 2, y - 2, m + w / 2, y1));
-    this.tallies.push({ x: m, y: y1 + 3, n });
-    this.seals.push({ x: p.r + 1.3, y: y - 3.2, w: 2.4, h: 8 }, { x: q.l - 1.3, y: y - 3.2, w: 2.4, h: 8, wax: true });
-    return this;
-  }
-  // Low passage between two pillars with a pit in its floor
-  pit(p, q, marks, { w = 9, n = marks } = {}) {
-    const y = q.floor, m = (p.r + q.l) / 2, y1 = y + Math.max(1.5, (marks * PER * LOOSE - (q.l - p.r) * 4.7) / w);
-    this.carve(rect(p.r - .5, y - 5.6, q.l + .5, y)).carve(rect(m - w / 2, y - 2, m + w / 2, y1));
-    this.tallies.push({ x: m, y: y1 + 3, n });
-    this.seals.push({ x: p.r + 1.3, y: y - 2.8, w: 2.4, h: 7 }, { x: q.l - 1.3, y: y - 2.8, w: 2.4, h: 7 });
-    return this;
-  }
-  // Room between two pillars, a chute from each
-  between(p, q, marks, { w = 14, x = (p.r + q.l) / 2, seals = [{}, {}], n = marks, slope = .8, yp = p.floor, yq = q.floor } = {}) {
-    const t = 6, y1 = Math.max(yp + (x - p.r - 3) * slope, yq + (q.l - x - 3) * slope);
-    let used = 0;
-    for (const [x0, y, s] of [[p.r, yp, 1], [q.l, yq, -1]]) {
-      const ch = [[x0 - s * .6, y - t], [x + s * 3, y1 - t + 2], [x + s * 3, y1 + 1], [x - s * 3, y1 + 1], [x0 + s * .2, y], [x0 - s * .6, y]];
-      this.carve(ch); used += area(ch) * .8;
-    }
-    this.room(x, y1, marks * PER * LOOSE - used * .95, w, 6, marks, 0, n);
-    this.seals.push({ x: p.r + 1.3, y: yp - t / 2, w: 2.4, h: t + 1.6, ...seals[0] }, { x: q.l - 1.3, y: yq - t / 2, w: 2.4, h: t + 1.6, ...seals[1] });
-    return this;
-  }
-  mirror(x, y, dir, o = {}) { this.mirrors.push({ x, y, dir, len: 3.45, ...o }); return this; }
-  falcon(x, k, { up = 7, face = -1 } = {}) {
-    const y = stop(k);
-    this.goal = { x, y, r: 3, face };
-    return this.carve([[x - 7, y - up + 2], [x - 4, y - up], [x + 4, y - up], [x + 7, y - up + 2], [x + 7, y + 12], [x - 7, y + 12]]);
-  }
-  sun(x, o = {}) { this.suns.push({ x, y: TOP - 20, dx: 0, dy: 1, ...o }); return this; }
-  done() { const m = Math.max(...this.open.flat().map(p => p[1])); this.depth = m + 7; return this; }
-}
-
-export const LEVELS = [
+// The first twelve teach the rules, one tomb at a time. All of these are laid out by hand.
+const VALLEY = [
   () => {
     const l = new Plan({ name: 'The first seal', sky: 'dawn' }), p = l.pillar(37, { sink: 2, h: 27, dir: -1 });
     return l.under(p, 2, { w: 20 }).hall(2, 42, 66).falcon(72, 2).sun(37).done();
@@ -179,3 +80,74 @@ export const LEVELS = [
     return l.hall(5, 25, 75).mirror(80, stop(0), -1).hall(0, 55, 75).falcon(50, 0, { up: 5, face: 1 }).sun(20).done();
   },
 ];
+
+// One tomb by hand for each thing that is new, before the chapter that explores it.
+const DOOR = () => {
+  const l = new Plan({ name: 'The high door', sky: 'morning', tune: { 0: 1.034 }, fit: true }), p = l.pillar(44, { sink: 6, h: 31, dir: -1 });
+  l.aside(p, -1, 3, { w: 16, run: 11 }).door(p, 1, 3, 2, { w: 14, run: 9 });
+  return l.hall(5, 49, 86).falcon(90, 5).sun(44).done();
+};
+const GRANARY = () => {
+  const l = new Plan({ name: 'The granary', sky: 'noon', tune: { 0: .922, s0: 1.096 }, fit: true }), p = l.pillar(40, { sink: 6, h: 31, dir: -1 });
+  l.aside(p, 1, 4, { w: 17.5, run: 14 }).silo(2, { w: 8, up: 6 }).under(p, 1, { w: 11 });
+  return l.hall(3, 45, 86).falcon(90, 3).sun(40).done();
+};
+const WINDOW = () => {
+  const l = new Plan({ name: 'The window', sky: 'morning', tune: { 0: 1.117, 3: 1.054 }, fit: true }), p = l.pillar(27, { sink: 5, h: 28, dir: -1 }), q = l.pillar(62, { sink: 4, h: 30, win: 2, top: 2.4 });
+  l.aside(p, -1, 1, { w: 9, run: 5 }).under(p, 2, { w: 14 }).under(q, 1, { w: 11 }).aside(q, 1, 2, { w: 13, run: 8 });
+  return l.hall(3, 32, 86).falcon(90, 3).sun(27).done();
+};
+const ROPE = () => {
+  const l = new Plan({ name: 'Dry rope', sky: 'afternoon', tune: { 0: 1.053, 2: 1.015 }, fit: true }), p = l.pillar(28, { sink: 6, h: 31, dir: -1 }), q = l.pillar(66, { k: 4, sink: 0, h: 18, dir: 1, hang: true, drop: 1, top: 2.4 });
+  l.rope(p, q, 'dry').aside(p, -1, 2, { w: 13, run: 8 }).under(p, 1, { w: 11 }).aside(p, 1, 4, { w: 17, run: 13 });
+  return l.hall(1, 33, 68).hall(5, 33, 61).mirror(66, stop(0), 1).hall(0, 61, 86).falcon(90, 0, { up: 5 }).sun(28).done();
+};
+const TWINS = () => {
+  const l = new Plan({ name: 'Two falcons', sky: 'dawn', tune: { 1: 1.25 }, fit: true }), p = l.pillar(36, { sink: 5, h: 26, dir: 1 }), q = l.pillar(64, { sink: 5, h: 26, dir: -1 });
+  l.aside(p, -1, 1, { w: 9, run: 5 }).between(p, q, 2, { w: 12 }).aside(q, 1, 4, { w: 17, run: 12 });
+  return l.hall(3, 14, 31).falcon(9, 3).hall(4, 69, 86).falcon(91, 4, { face: 1 }).sun(36).sun(64).done();
+};
+const CRYSTAL = () => {
+  const l = new Plan({ name: 'Rock crystal', sky: 'noon', tune: { 1: 1.044, 4: 1.101 }, fit: true }), p = l.pillar(22, { sink: 4, h: 28, dir: -1 }), q = l.pillar(66, { k: 3, sink: 3, h: 26, top: 6 });
+  l.under(p, 1, { w: 11 }).aside(p, 1, 2, { w: 13, run: 9 }).under(q, 1, { w: 11 }).aside(q, 1, 2, { w: 13, run: 9 }).aside(q, -1, 1, { w: 9, run: 5 });
+  return l.hall(1, 27, 86).mirror(46, stop(1), -1, { glass: true }).duct(46, stop(1), stop(5) + 2.5).mirror(46, stop(5), -1).hall(5, 43.5, 86).falcon(90, 1, { up: 5 }).falcon(90, 5, { up: 5 }).sun(22).done();
+};
+
+// The rest was searched for by tools/find.mjs and measured out in real sand by tools/choose.mjs.
+const played = c => () => { const l = new Plan({ name: c.name, sky: c.sky, tune: c.tune, fit: true }); SHAPES[c.shape](l, n => c.pick[n]); if (c.flip) l.flip(); return l.done(); };
+const book = (name, about, ...tombs) => ({ name, about, tombs: tombs.flat() });
+const from = k => FOUND[k].map(c => Object.assign(played(c), { info: c }));
+
+const BOOKS = [
+  book('The valley', 'Sand, light, wax and rope.', VALLEY),
+  book('The quarry', 'Doors halfway up a shaft, and pillars that shut them.', DOOR, from('quarry')),
+  book('The granaries', 'Stores of sand that fill a room before you do.', GRANARY, from('granary')),
+  book('Crossroads', 'Nothing new. Everything so far, together.', from('mix0')),
+  book('The needle', 'Pillars with a window in them.', WINDOW, from('window')),
+  book('Dry rope', 'Flax burns in the light, and what hung from it falls.', ROPE, from('rope')),
+  book('The caravan', 'Nothing new. Windows, stores, doors, wax and rope.', from('mix1')),
+  book('Two falcons', 'Both must see the sun at the same time.', TWINS, from('twin'), CRYSTAL, from('cross')),
+  book('The royal tombs', 'The last and the hardest.', from('last')),
+];
+export const LEVELS = BOOKS.flatMap(b => b.tombs), CHAPTERS = BOOKS.map(b => ({ name: b.name, about: b.about, n: b.tombs.length })), NAMES = LEVELS.map(f => f.info?.name || f().name);
+
+export const LINES = NAMES.map((_, i) => LEVELS[i].info?.line);
+[
+  'Tap the clay seal. The sand runs out, the pillar sinks, and the mirror goes with it.',
+  'Strokes under a room: how many marks of sand it holds. The falcon waits four marks down.',
+  'Light melts wax, but it needs a moment. The mirror has to come to rest in front of it.',
+  'Two pillars, one room between them. Whoever fills it first keeps it.',
+  'A pillar on its ledge can sink no further. Mind what it leaves behind.',
+  'The mirror on the blue foot turns. Tap it.',
+  'What goes down on one end of a rope comes up on the other.',
+  'Sand buries mirrors.',
+  'One seal. The light does the rest, if you point it well.',
+  'Each pillar holds the key to the other.',
+  'Something borrowed.',
+  'Three pillars and the moon.',
+].forEach((t, i) => { LINES[i] = t; });
+for (const [f, t] of [[DOOR, 'A pillar that has sunk past a door stands in front of it. Nothing gets out there any more.'], [GRANARY, 'The store above the room holds sand of its own. What it pours in, your pillar no longer can.'], [WINDOW, 'Light goes through a pillar if the window is at the right height.'], [ROPE, 'Dry flax burns in the light, once the mirror has come to rest. The chain does not.'], [TWINS, 'Both falcons have to see the sun at the same moment.'], [CRYSTAL, 'Rock crystal lets half of the light through and turns the other half.']]) LINES[LEVELS.indexOf(f)] = t;
+
+const SAID = ['The sun is in.', 'Four marks, to the grain.', 'Wax first, then the falcon.', 'Good neighbours.', 'Just enough left.', 'Well turned.', 'They met halfway.', 'Dry feet.', 'One tap was all it took.', 'They understood each other.', 'All debts paid.', 'Akhet: the place where the sun comes up.'];
+const MORE = ['Measured well.', 'Not a grain too many.', 'The falcon blinks.', 'In that order, and no other.', 'Light, at last.', 'It was dark in there for a while.', 'The sand has spoken.', 'As the builders meant it.', 'That one kept its secret long enough.', 'Nothing left to chance.', 'Stone by stone.', 'A clean line.', 'The sun knows the way now.'];
+export const WON = NAMES.map((_, i) => SAID[i] || MORE[i * 5 % MORE.length]);

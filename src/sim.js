@@ -1,4 +1,4 @@
-// The physics: a few thousand grains (position based, with friction), stone pillars that
+// The physics: some thousand grains (position based, with friction), stone pillars that
 // float on them, clay and wax seals, ropes, and sunlight traced through what is left open.
 // No graphics here, so the solver in tools/ plays the very same game.
 // World: 100 wide, 104 deep, y points down, y = 0 is the desert floor.
@@ -8,6 +8,7 @@ const CS = .5, GW = W / CS + 1, GH = (H - TOP) / CS + 1;
 const SUB = 4, IT = 2, DT = 1 / 60 / SUB, G = 120, VMAX = 70, MU = .42, MUW = .18;
 const D = 2 * R, CELL = D, NX = Math.ceil(W / CELL) + 2, NY = Math.ceil((H - TOP) / CELL) + 2;
 export const RAYS = 7, BEAM = 1.2;           // rays per beam, half its width
+export const WIN = 2.2, STRAND = 4.7;        // half the height of a window in a pillar; ropes hang this far from its middle
 const OX = W / 1 + 1;                          // sand density grid for light, 1 unit cells
 
 const inside = (p, x, y) => {
@@ -76,9 +77,9 @@ export class Sim {
     this.seals = lv.seals.map((s, i) => ({ id: i, wax: false, ...s, on: true, heat: 0 }));
     this.bodies = lv.pillars.map((p, i) => ({
       id: i, x: p.x, y: p.y, w: p.w, h: p.h, py: p.y, vy: 0, im: 1 / (p.mass || 90), hang: !!p.hang,
-      min: p.min ?? -1e3, max: p.max ?? 1e3, y0: p.y, gem: p.gem,
+      min: p.min ?? -1e3, max: p.max ?? 1e3, y0: p.y, win: p.win,
     }));
-    this.ropes = (lv.ropes || []).map(([a, b]) => ({ a, b, sum: lv.pillars[a].y + lv.pillars[b].y }));
+    this.ropes = (lv.ropes || []).map(([a, b, dry], id) => ({ id, a, b, dry: !!dry, on: true, heat: 0, sum: lv.pillars[a].y + lv.pillars[b].y }));
     this.mirrors = lv.mirrors.map((m, i) => ({ id: i, len: 3.45, ...m, dir: m.dir, a: m.dir }));   // dir +1: "/", -1: "\"
     this.count = new Uint16Array((W + 1) * (H - TOP + 1));
     this.head = new Int32Array(NX * NY + 1);
@@ -169,7 +170,7 @@ export class Sim {
       const v = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]), k = v > VMAX ? VMAX / v : 1;
       x[i] += vx[i] * k * DT; y[i] += vy[i] * k * DT;
     }
-    for (const b of bodies) { b.py = b.y; if (!b.hang) b.vy += G * DT; b.y += Math.max(-40, Math.min(40, b.vy)) * DT; }
+    for (const b of bodies) { b.py = b.y; if (!b.hang || b.loose) b.vy += G * DT; b.y += Math.max(-40, Math.min(40, b.vy)) * DT; }
     // Rows from the bottom up, so weight is carried in one sweep.
     head.fill(0);
     for (let i = 0; i < n; i++) {
@@ -211,6 +212,7 @@ export class Sim {
       }
       for (const b of bodies) { if (b.y < b.min) b.y = b.min; if (b.y > b.max) b.y = b.max; }
       for (const q of this.ropes) {
+        if (!q.on) continue;
         const a = bodies[q.a], b = bodies[q.b], e = a.y + b.y - q.sum, w = a.im + b.im;
         a.y -= e * a.im / w; b.y -= e * b.im / w;
       }
@@ -282,58 +284,65 @@ export class Sim {
       const h = Math.sqrt(1 - Math.min(1, m.a * m.a) * .5), q = m.a * Math.SQRT1_2;
       return { mx, my, ux: q, uy: -h, s: m.len, m };
     });
-    const paths = [];
-    let hit = 0;
-    const heat = new Map();
+    const paths = [], goals = this.lv.goals, hits = goals.map(() => 0), heat = new Map();
+    const solids = this.bodies.flatMap(b => { const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2; return b.win ? [[x0, b.y, x1, b.y + b.win - WIN], [x0, b.y + b.win + WIN, x1, b.y + b.h]] : [[x0, b.y, x1, b.y + b.h]]; });
     for (const sun of this.lv.suns) for (let r = 0; r < RAYS; r++) {
       const o = (r / (RAYS - 1) * 2 - 1) * BEAM;
-      let x = sun.x - (sun.dy ?? 1) * -o, y = sun.y + (sun.dx || 0) * -o, dx = sun.dx || 0, dy = sun.dy ?? 1, pw = 1;
-      const path = [[x, y, 1]];
-      let last = null;
-      for (let bounce = 0; bounce < 9; bounce++) {
-        let best = 1e9, what = null, ref = null;
-        for (const m of ms) {
-          if (m.m === last) continue;
-          const den = dx * m.uy - dy * m.ux;
-          if (Math.abs(den) < 1e-6) continue;
-          const ex = m.mx - x, ey = m.my - y, t = (ex * m.uy - ey * m.ux) / den, u = (ex * dy - ey * dx) / den;
-          if (t > 1e-4 && t < best && Math.abs(u) <= m.s) { best = t; what = 'm'; ref = m; }
+      // rays still to follow; crystal adds one
+      const todo = [{ x: sun.x - (sun.dy ?? 1) * -o, y: sun.y + (sun.dx || 0) * -o, dx: sun.dx || 0, dy: sun.dy ?? 1, pw: 1, last: null, left: 12 }];
+      while (todo.length) {
+        let { x, y, dx, dy, pw, last, left } = todo.pop();
+        const path = [[x, y, pw]];
+        for (; left > 0; left--) {
+          let best = 1e9, what = null, ref = null;
+          for (const m of ms) {
+            if (m.m === last) continue;
+            const den = dx * m.uy - dy * m.ux;
+            if (Math.abs(den) < 1e-6) continue;
+            const ex = m.mx - x, ey = m.my - y, t = (ex * m.uy - ey * m.ux) / den, u = (ex * dy - ey * dx) / den;
+            if (t > 1e-4 && t < best && Math.abs(u) <= m.s) { best = t; what = 'm'; ref = m; }
+          }
+          const slab = (x0, y0, x1, y1, k, o2) => {
+            let a = 0, z = 1e9;
+            if (Math.abs(dx) < 1e-9) { if (x < x0 || x > x1) return; } else { const p = (x0 - x) / dx, q = (x1 - x) / dx; a = Math.max(a, Math.min(p, q)); z = Math.min(z, Math.max(p, q)); }
+            if (Math.abs(dy) < 1e-9) { if (y < y0 || y > y1) return; } else { const p = (y0 - y) / dy, q = (y1 - y) / dy; a = Math.max(a, Math.min(p, q)); z = Math.min(z, Math.max(p, q)); }
+            if (a <= z && a > 0 && a < best) { best = a; what = k; ref = o2; }
+          };
+          for (const b of solids) slab(b[0], b[1], b[2], b[3], 'b', b);
+          for (const s of this.seals) if (s.on) slab(s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2, 's', s);
+          goals.forEach((g, i) => { const gx = g.x - x, gy = g.y - y, tg = gx * dx + gy * dy, off = Math.abs(gx * dy - gy * dx);
+            if (tg > 0 && off < g.r) { const t = tg - Math.sqrt(g.r * g.r - off * off); if (t > 0 && t < best) { best = t; what = 'g'; ref = i; } } });
+          // walls and sand
+          let t = 0, stop = false;
+          while (t < best) {
+            const qx = x + dx * t, qy = y + dy * t;
+            if (qx < 0 || qx > W || qy > H) { stop = true; break; }
+            const d = qy < TOP + .5 ? 1 : at(this.f, qx, qy);
+            if (d < .04) { stop = true; break; }
+            const cc = qy > TOP ? c[(qy - TOP | 0) * w + (qx | 0)] : 0, st = Math.min(d, .5);
+            if (cc) { pw *= 1 - Math.min(.9, cc * .55) * st; if (pw < .12) { stop = true; break; } }
+            t += Math.max(.06, st);
+          }
+          if (Math.abs(dx) > .5) for (const q of this.ropes) if (q.on && q.dry) for (const e of [-STRAND, STRAND]) {   // flax on the hanging side, chain on the other
+            const b = this.bodies[q.a].hang ? this.bodies[q.a] : this.bodies[q.b], tr = (b.x + e - x) / dx, yr = y + dy * tr;
+            if (tr > 0 && tr < (stop ? t : best) && yr > TOP && yr < b.y) { heat.set(q, (heat.get(q) || 0) + pw / 2); q.at = [b.x + e, yr]; }
+          }
+          if (stop) { path.push([x + dx * t, y + dy * t, pw]); break; }
+          x += dx * best; y += dy * best;
+          path.push([x, y, pw]);
+          if (what === 'm') {
+            last = ref.m; pw *= .97;
+            if (last.glass) todo.push({ x, y, dx, dy, pw, last, left: left - 1 });
+            const nx = -ref.uy, ny = ref.ux, k = 2 * (dx * nx + dy * ny);
+            dx -= k * nx; dy -= k * ny;
+            continue;
+          }
+          if (what === 'g') hits[ref] += pw;
+          if (what === 's' && ref.wax) heat.set(ref, (heat.get(ref) || 0) + pw);
+          break;
         }
-        const slab = (x0, y0, x1, y1, k, o2) => {
-          let a = 0, z = 1e9;
-          if (Math.abs(dx) < 1e-9) { if (x < x0 || x > x1) return; } else { const p = (x0 - x) / dx, q = (x1 - x) / dx; a = Math.max(a, Math.min(p, q)); z = Math.min(z, Math.max(p, q)); }
-          if (Math.abs(dy) < 1e-9) { if (y < y0 || y > y1) return; } else { const p = (y0 - y) / dy, q = (y1 - y) / dy; a = Math.max(a, Math.min(p, q)); z = Math.min(z, Math.max(p, q)); }
-          if (a <= z && a > 0 && a < best) { best = a; what = k; ref = o2; }
-        };
-        for (const b of this.bodies) slab(b.x - b.w / 2, b.y, b.x + b.w / 2, b.y + b.h, 'b', b);
-        for (const s of this.seals) if (s.on) slab(s.x - s.w / 2, s.y - s.h / 2, s.x + s.w / 2, s.y + s.h / 2, 's', s);
-        const g = this.lv.goal, gx = g.x - x, gy = g.y - y, tg = gx * dx + gy * dy, off = Math.abs(gx * dy - gy * dx);
-        if (tg > 0 && off < g.r) { const t = tg - Math.sqrt(g.r * g.r - off * off); if (t > 0 && t < best) { best = t; what = 'g'; } }
-        // walls and sand
-        let t = 0, stop = false;
-        while (t < best) {
-          const qx = x + dx * t, qy = y + dy * t;
-          if (qx < 0 || qx > W || qy > H) { stop = true; break; }
-          const d = qy < TOP + .5 ? 1 : at(this.f, qx, qy);
-          if (d < .04) { stop = true; break; }
-          const cc = qy > TOP ? c[(qy - TOP | 0) * w + (qx | 0)] : 0, st = Math.min(d, .5);
-          if (cc) { pw *= 1 - Math.min(.9, cc * .55) * st; if (pw < .12) { stop = true; break; } }
-          t += Math.max(.06, st);
-        }
-        if (stop) { path.push([x + dx * t, y + dy * t, pw]); break; }
-        x += dx * best; y += dy * best;
-        path.push([x, y, pw]);
-        if (what === 'm') {
-          last = ref.m;
-          const nx = -ref.uy, ny = ref.ux, k = 2 * (dx * nx + dy * ny);
-          dx -= k * nx; dy -= k * ny; pw *= .97;
-          continue;
-        }
-        if (what === 'g') hit += pw;
-        if (what === 's' && ref.wax) heat.set(ref, (heat.get(ref) || 0) + pw);
-        break;
+        paths.push(path);
       }
-      paths.push(path);
     }
     this.paths = paths;
     for (const s of this.seals) if (s.on && s.wax) {
@@ -341,8 +350,12 @@ export class Sim {
       s.heat = h > 2.6 ? s.heat + (this.grind > .012 ? 0 : 1 / 84) : Math.max(0, s.heat - 1 / 60);   // only from a mirror at rest
       if (s.heat >= 1) this.open(s);
     }
-    this.lit = hit / RAYS;
-    this.hit = hit > RAYS * .5 ? this.hit + 1 : Math.max(0, this.hit - 2);
+    for (const q of this.ropes) if (q.on && q.dry) {
+      q.heat = (heat.get(q) || 0) > 2.6 ? q.heat + (this.grind > .012 ? 0 : 1 / 84) : Math.max(0, q.heat - 1 / 60);
+      if (q.heat >= 1) this.cut(q);
+    }
+    this.lits = hits.map(h => h / RAYS); this.lit = Math.min(...this.lits);
+    this.hit = this.lit > .5 ? this.hit + 1 : Math.max(0, this.hit - 2);
     if (this.hit > 80 && !(this.grind > .003) && !this.won) { this.won = true; this.events.push({ kind: 'won' }); }
   }
 
@@ -352,13 +365,19 @@ export class Sim {
     this.events.push({ kind: s.wax ? 'melt' : 'break', s });
   }
 
+  cut(q) {
+    q.on = false; this.still = false; this.rest = 0; this.age = 0;
+    for (const i of [q.a, q.b]) if (this.bodies[i].hang) this.bodies[i].loose = true;
+    this.events.push({ kind: 'burn', q });
+  }
+
   turn(m) { m.dir = -m.dir; m.a = m.dir; this.events.push({ kind: 'turn', m }); }
 
   save() {
     const n = this.n;
     return {
       n, x: this.x.slice(0, n), y: this.y.slice(0, n), vx: this.vx.slice(0, n), vy: this.vy.slice(0, n), tag: this.tag.slice(0, n), r: this.r.slice(0, n), shake: this.shake, age: this.age,
-      b: this.bodies.map(b => [b.y, b.vy]), s: this.seals.map(s => [s.on, s.heat]), m: this.mirrors.map(m => m.dir), still: this.still, rest: this.rest,
+      b: this.bodies.map(b => [b.y, b.vy]), s: this.seals.map(s => [s.on, s.heat]), m: this.mirrors.map(m => m.dir), q: this.ropes.map(q => [q.on, q.heat]), still: this.still, rest: this.rest,
     };
   }
 
@@ -370,6 +389,8 @@ export class Sim {
     o.b.forEach(([y, v], i) => { this.bodies[i].y = this.bodies[i].py = y; this.bodies[i].vy = v; });
     o.s.forEach(([on, h], i) => { this.seals[i].on = on; this.seals[i].heat = h; });
     o.m.forEach((d, i) => { this.mirrors[i].dir = this.mirrors[i].a = d; });
+    this.bodies.forEach(b => { b.loose = false; });
+    o.q.forEach(([on, h], i) => { const q = this.ropes[i]; q.on = on; q.heat = h; if (!on) for (const j of [q.a, q.b]) if (this.bodies[j].hang) this.bodies[j].loose = true; });
     this.still = o.still; this.rest = o.rest; this.hit = 0; this.won = false; this.flow = 0; this.grind = 0;
     this.light();
   }
