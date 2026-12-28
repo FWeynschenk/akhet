@@ -63,6 +63,7 @@ function hint() {
   audio.wake();
   if (sim.won || back) return;
   if (!sim.still) return say('Let the sand settle first.', 2000);
+  if (sim.lit > .5 || [...sim.seals, ...sim.ropes].some(o => o.on && o.heat > 0)) return say('Wait. The light is at work.', 2000);
   const [seals, dirs, ys] = sim.place(); let best = null, bd = 1e9;
   for (const [s, d, y, move] of ANSWERS[at] || []) if (s === seals && d === dirs) { const e = y.reduce((t, v, i) => t + Math.abs(v - ys[i]), 0); if (e < bd) { bd = e; best = move; } }
   if (best && bd < 2) { const o = best[0] === 'm' ? sim.mirrors[+best.slice(1)] : sim.seals[+best]; hinted = o.b; say(best[0] === 'm' ? 'Turn this mirror.' : 'Break this seal.'); }

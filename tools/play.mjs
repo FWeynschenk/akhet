@@ -7,7 +7,7 @@ const srv = createServer(async (r, s) => { try { const f = r.url.split('?')[0]; 
 const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 import { LEVELS, NAMES } from '../src/levels.js';
 const todo = process.argv.length > 2 ? process.argv.slice(2).flatMap(a => { const [p, q = p] = a.split('-').map(Number); return [...Array(q - p + 1).keys()].map(i => p + i); }) : LEVELS.map((_, i) => i + 1);
-const settle = p => p.evaluate(() => { let k = 0; do A.step(); while (++k < 2500 && (!A.sim.still || k < 130) && !A.sim.won); return A.sim.won; });
+const settle = p => p.evaluate(() => { let k = 0; do A.step(); while (++k < 4000 && (!A.sim.still || k < 130 || A.sim.lit > .5 || [...A.sim.seals, ...A.sim.ropes].some(o => o.on && o.heat > 0)) && !A.sim.won); return A.sim.won; });
 const play = async l => {
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }), log = []; let bad = '';
   p.on('pageerror', e => { bad += String(e); });

@@ -19,7 +19,7 @@ if (!isMainThread) {
     parentPort.postMessage({ id, won: s.won, slow, grains: s.n, tops: s.bodies.map(b => ((b.y - b.y0) / 5).toFixed(1)).join('/'), snap: s.save(), st: s.place() });
   });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const file = new URL('.cache.json', import.meta.url), hash = n => createHash('md5').update(readFileSync(new URL('../src/sim.js', import.meta.url)) + JSON.stringify(LEVELS[n]())).digest('hex');
+  const file = new URL('.cache.json', import.meta.url), hash = n => createHash('md5').update(readFileSync(new URL('../src/sim.js', import.meta.url)) + JSON.stringify({ ...LEVELS[n](), name: undefined, sky: undefined })).digest('hex');
   let cache = {}; try { cache = JSON.parse(readFileSync(file)); } catch {}
   const wait = new Map(), queue = [], pool = cpus().map(() => { const w = new Worker(new URL(import.meta.url)); w.free = true; return w; });
   let ids = 0;
@@ -30,7 +30,7 @@ if (!isMainThread) {
 
   const solve = async n => {
     const lv = LEVELS[n](), h = hash(n);
-    if (cache[h]) return cache[h];
+    if (cache[h]) return { ...cache[h], name: lv.name };
     const q = quick(lv, { limit: 3000 }), big = q.states > 70; let strange = 0;
     const first = await ask(n), root = { path: '', next: [], st: first.st, q: q.root }, list = [root], wins = [];
     // the same seals, the same mirrors, pillars within a hand's breadth and as much sand in every room: the same position
